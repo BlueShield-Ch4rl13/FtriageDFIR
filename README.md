@@ -68,6 +68,14 @@ python triage.py triage --parse-only ./triage_HOST_20260714
 
 Flags útiles: `--artifacts` (subconjunto de categorías, dependen del SO), `--collect-only`, `--no-iocs`, `--ez-tools RUTA`, `-v`.
 
+**Volátiles con binarios de confianza.** En un equipo comprometido, `ps` o `netstat` pueden ser los del atacante. ftriage no los busca en el `PATH` de quien lo lanza (que puede tener delante una carpeta con un `ps` falso), sino en `--bin-dir` y, lo que no esté ahí, solo en las carpetas del sistema (`/usr/bin`, `/bin`, `/usr/sbin`, `/sbin`; `%SystemRoot%\System32` en Windows). En Linux y macOS los comandos corren sin el entorno del analista (`LD_PRELOAD`, `LD_LIBRARY_PATH`, `DYLD_*`). El manifiesto guarda, para cada salida, la ruta y el SHA-256 del binario y si venía del kit o del equipo:
+
+```bash
+sudo python triage.py triage --bin-dir /media/usb/bin-estaticos --case IR-2026-014 --output /media/usb/IR-2026-014
+```
+
+Contra un rootkit que se carga con `/etc/ld.so.preload` solo sirven binarios **estáticos**: uno dinámico del kit sigue cargando las bibliotecas del equipo.
+
 ## Uso — imaging
 
 ```bash

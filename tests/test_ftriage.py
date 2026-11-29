@@ -15,7 +15,7 @@ RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
 import triage  # noqa: E402
-from ftriage import collectors, imaging, linux, macos, objetivo, utils  # noqa: E402
+from ftriage import collectors, imaging, linux, macos, objetivo, utils, volatiles  # noqa: E402
 
 
 def escribir(ruta: Path, contenido: bytes | str) -> Path:
@@ -277,3 +277,43 @@ def test_el_hallazgo_del_enlace_tambien_sale_en_linux(tmp_path, monkeypatch):
     informe = json.loads((salida / "report.json").read_text(encoding="utf-8"))
     assert rc in (0, None)
     assert any("T1070.003" in f["text"] for f in informe["findings"] if f["level"] == "crit")
+
+
+# ------------------------------------------------------------- volátiles
+
+posix = pytest.mark.skipif(sys.platform == "win32", reason="binarios de prueba en shell")
+
+
+def _binario(carpeta: Path, nombre: str, texto: str) -> Path:
+    ruta = escribir(carpeta / nombre, "#!/bin/sh\n" + texto + "\n")
+    ruta.chmod(0o755)
+    return ruta
+
+
+@posix
+def test_los_volatiles_no_usan_el_path_heredado(tmp_path, monkeypatch):
+    """Un "ps" falso delante en el PATH del analista no se ejecuta."""
+    trampa = tmp_path / "trampa"
+    _binario(trampa, "ps", "echo falso")
+    monkeypatch.setenv("PATH", f"{trampa}{os.pathsep}{os.environ.get('PATH', '')}")
+    ruta, origen = volatiles.resolver("ps", "linux")
+    if ruta is None:
+        pytest.skip("este equipo no tiene ps en las carpetas del sistema")
+    assert origen == "sistema" and not ruta.startswith(str(trampa))
+
+
+@posix
+def test_bin_dir_va_primero_y_el_manifiesto_guarda_que_binario_se_uso(tmp_path, monkeypatch):
+    kit = tmp_path / "kit"
+    falso = _binario(kit, "ps", 'echo "kit $* [$LD_PRELOAD]"')
+    monkeypatch.setattr(volatiles, "COMANDOS", {"linux": [("ps.txt", ["ps", "x"]),
+                                                          ("nada.txt", ["comando-que-no-existe"])]})
+    monkeypatch.setenv("LD_PRELOAD", "/no-existe/ftriage-prueba.so")
+    manifest: list = []
+    volatiles.recoger("linux", tmp_path / "salida", manifest, bin_dir=kit, timeout=10)
+    ps, nada = manifest
+    assert ps["status"] == "ok" and ps["binary"] == str(falso) and ps["binary_origin"] == "kit"
+    assert ps["binary_sha256"] == utils.hash_file(falso, ("sha256",))["sha256"]
+    # el entorno del analista (LD_PRELOAD incluido) no llega al comando
+    assert (tmp_path / "salida" / ps["artifact"]).read_text().strip() == "kit x []"
+    assert nada["status"] == "failed" and str(kit) in nada["error"]

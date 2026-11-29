@@ -69,6 +69,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Permitir escribir en el mismo volumen que --root (contamina la evidencia)")
     t.add_argument("--no-volatiles", action="store_true",
                    help="En vivo, no recoger procesos/red/sesiones antes que los ficheros")
+    t.add_argument("--bin-dir", type=Path,
+                   help="Carpeta con binarios de confianza (ps, ss, netstat...) para los volátiles; "
+                        "lo que no esté ahí se toma de las carpetas del sistema, nunca del PATH")
     t.add_argument("--root", type=Path, default=Path("C:\\") if utils.IS_WINDOWS else Path("/"),
                    help="Raíz del sistema (letra de una imagen montada para triage en frío)")
     t.add_argument("--target-os", default="auto", help="SO a triar: windows, linux, macos o auto (por defecto)")
@@ -145,7 +148,7 @@ def cmd_triage(args) -> int:
         manifest = []
         # RFC 3227: primero lo más volátil. Solo existe en el equipo vivo.
         if en_vivo and not args.no_volatiles:
-            volatiles.recoger(target, out_dir, manifest)
+            volatiles.recoger(target, out_dir, manifest, bin_dir=args.bin_dir)
         elif not en_vivo:
             log.info("Raíz %s montada: sin datos volátiles (no existen en una imagen)", args.root)
         manifest += plat.collect(args.root, out_dir, categories, opts)
