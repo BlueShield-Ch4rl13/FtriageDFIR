@@ -74,15 +74,31 @@ CARPETAS_SISTEMA = {
 }
 
 
+def _buscar(binario: str, carpetas: list[str]) -> str | None:
+    """Primera coincidencia del comando en esas carpetas, y en ninguna más.
+
+    A shutil.which se le pasa la ruta completa (carpeta/comando), no
+    path=: con un nombre suelto, en Windows which() mira antes la carpeta
+    actual aunque se le pase path=, y un tasklist.exe plantado donde se
+    lanza ftriage pasaría por el del sistema. Con la ruta completa solo
+    mira esa ruta (y en Windows sigue probando las extensiones de PATHEXT)."""
+    for carpeta in carpetas:
+        ruta = shutil.which(os.path.join(carpeta, binario))
+        if ruta:
+            return ruta
+    return None
+
+
 def resolver(binario: str, target_os: str, bin_dir: Path | None = None) -> tuple[str | None, str]:
     """(ruta absoluta, origen) del comando: "kit" si está en bin_dir y
-    "sistema" si sale de las carpetas del sistema. (None, "") si no está."""
+    "sistema" si sale de las carpetas del sistema. (None, "") si no está.
+    Nunca del PATH heredado ni de la carpeta actual."""
     if bin_dir:
-        ruta = shutil.which(binario, path=str(bin_dir))
+        ruta = _buscar(binario, [str(bin_dir)])
         if ruta:
             return os.path.abspath(ruta), "kit"
     carpetas = [os.path.expandvars(c) for c in CARPETAS_SISTEMA.get(target_os, [])]
-    ruta = shutil.which(binario, path=os.pathsep.join(carpetas))
+    ruta = _buscar(binario, carpetas)
     return (os.path.abspath(ruta), "sistema") if ruta else (None, "")
 
 

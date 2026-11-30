@@ -302,6 +302,23 @@ def test_los_volatiles_no_usan_el_path_heredado(tmp_path, monkeypatch):
     assert origen == "sistema" and not ruta.startswith(str(trampa))
 
 
+def test_resolver_no_mira_la_carpeta_actual(tmp_path, monkeypatch):
+    """En Windows, shutil.which(nombre, path=...) mira antes la carpeta actual:
+    un tasklist.exe plantado donde se lanza ftriage no puede pasar por el del
+    sistema ni por el del kit. Sin @posix: es en Windows donde importa."""
+    windows = sys.platform == "win32"
+    nombre, so = ("tasklist", "windows") if windows else ("ps", "linux")
+    plantado = tmp_path / "aqui"
+    _binario(plantado, nombre + (".exe" if windows else ""), "echo falso")
+    kit = tmp_path / "kit-sin-ese-comando"
+    kit.mkdir()
+    monkeypatch.chdir(plantado)
+    for bin_dir in (None, kit):
+        ruta, origen = volatiles.resolver(nombre, so, bin_dir)
+        assert ruta is None or Path(ruta).parent.resolve() != plantado.resolve(), ruta
+        assert origen in ("", "sistema")
+
+
 @posix
 def test_bin_dir_va_primero_y_el_manifiesto_guarda_que_binario_se_uso(tmp_path, monkeypatch):
     kit = tmp_path / "kit"
